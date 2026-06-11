@@ -1,0 +1,25 @@
+# 科学工具配置 (有状态工具)
+# 如需使用有状态工具 (BaseTool 子类), 通过此文件配置
+
+# 无状态工具通过 function_tool_path 指定 (见 grpo_long_context.yaml)
+# 此文件用于有状态工具，如需要跨 turn 维护状态的工具
+
+tools:
+  # Sympy 符号计算 (有状态版本 - 缓存 session)
+  - class_name: "tools.stateful_sympy.StatefulSympyTool"
+    config:
+      type: native
+      max_cache_size: 1000
+      timeout_seconds: 10
+
+  # 可选: Wolfram Alpha 集成
+  # - class_name: "tools.wolfram_tool.WolframTool"
+  #   config:
+  #     type: api
+  #     api_key: ${oc.env:WOLFRAM_ALPHA_API_KEY}
+  #     timeout_seconds: 30
+
+  # 可选: 科学常量数据库
+  # - class_name: "tools.science_constants.ScienceConstants"
+  #   config:
+  #     type: native

@@ -1,0 +1,38 @@
+# 基础训练配置
+# 被其他配置继承，包含通用设置
+
+# Tokenizer
+tokenizer:
+  trust_remote_code: True
+
+# 数据
+data:
+  tokenizer: ${tokenizer}
+  prompt_key: prompt
+  filter_overlong_prompts: True
+  truncation: error
+
+# 算法基础
+algorithm:
+  gamma: 1.0
+  lam: 0.95
+  adv_estimator: grpo
+  kl_ctrl:
+    type: fixed
+    kl_coef: 0.001
+    horizon: 10000
+    target_kl: 0.1
+  # GRPO 特有: 组内优势归一化
+  norm_adv_by_std_in_grpo: True
+
+# 训练器
+trainer:
+  logger: ["console", "wandb"]
+  project_name: tiny-transformer-v2
+  experiment_name: ai4science_grpo
+  default_local_dir: checkpoints
+  val_before_train: True
+  save_freq: 100
+  test_freq: 50
+  total_epochs: 10
+  balance_batch: True  # Karmarkar-Karp 序列均衡

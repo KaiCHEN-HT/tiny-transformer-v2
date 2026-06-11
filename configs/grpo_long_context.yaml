@@ -1,0 +1,148 @@
+# GRPO 长上下文训练配置
+# 继承 base.yaml，针对 AI-for-Science 长程推理优化
+
+defaults:
+  - base
+  - _self_
+
+# ─── 数据配置 (长上下文) ───
+data:
+  train_files: null  # CLI 覆盖: $HOME/data/math_proof/train.parquet
+  val_files: null    # CLI 覆盖: $HOME/data/math_proof/test.parquet
+  max_prompt_length: 4096
+  max_response_length: 16384
+  train_batch_size: 128
+  val_batch_size: 32
+  dataloader_num_workers: 8
+  return_raw_chat: True
+
+# ─── Actor / Rollout / 混合引擎 ───
+actor_rollout_ref:
+  hybrid_engine: True
+
+  model:
+    path: null  # CLI 覆盖: Qwen/Qwen3-8B-Instruct
+    use_fused_kernels: True
+    trust_remote_code: True
+    enable_gradient_checkpointing: True
+    use_remove_padding: True  # 与 ulysses SP 配合
+
+  actor:
+    strategy: fsdp
+    optim:
+      lr: 1.0e-6
+      lr_warmup_steps: 100
+      min_lr: 1.0e-7
+      weight_decay: 0.01
+    fsdp_config:
+      wrap_policy:
+        min_num_params: 10000000
+      param_offload: False
+      optimizer_offload: False
+    # 长上下文优化
+    ulysses_sequence_parallel_size: 4
+    use_dynamic_bsz: True
+    ppo_mini_batch_size: 32
+    ppo_max_token_len_per_gpu: 32768
+    ppo_micro_batch_size_per_gpu: 2
+    ppo_epochs: 1
+    # GRPO: 组内 KL 损失 (替代 in-reward KL)
+    use_kl_loss: True
+    kl_loss_coef: 0.001
+    kl_loss_type: low_var_kl
+    entropy_coeff: 0.01
+    clip_ratio: 0.2
+
+  ref:
+    strategy: fsdp
+    log_prob_use_dynamic_bsz: True
+    log_prob_max_token_len_per_gpu: 32768
+    log_prob_micro_batch_size_per_gpu: 4
+    ulysses_sequence_parallel_size: 4
+
+  rollout:
+    name: vllm  # 推荐 vllm (稳定性更好)
+    n: 8  # GRPO: 每个 prompt 采 8 个 response
+    temperature: 0.7
+    top_p: 0.9
+    top_k: 50
+    max_model_len: null  # 自动从 max_prompt_length + max_response_length 推断
+    gpu_memory_utilization: 0.6
+    tensor_model_parallel_size: 1
+    log_prob_use_dynamic_bsz: True
+    log_prob_max_token_len_per_gpu: 32768
+    log_prob_micro_batch_size_per_gpu: 4
+    # 长序列推理优化
+    enable_chunked_prefill: True
+    max_num_batched_tokens: 32768
+    enable_prefix_caching: True
+    enforce_eager: False
+
+    # ─── 多轮工具调用配置 ───
+    multi_turn:
+      enable: True
+      max_assistant_turns: 10
+      max_user_turns: 10
+      # 无状态科学计算工具
+      function_tool_path: tools/sympy_calc.py
+      # 使用推理时 chat template (训练和 rollout 一致性)
+      use_inference_chat_template: True
+
+    agent:
+      default_agent_loop: tool_agent
+
+# ─── Reward 配置 ───
+reward:
+  # 自定义奖励函数 (逐步推理验证)
+  custom_reward_function:
+    path: rewards/math_step_reward.py
+    name: compute_score
+  reward_manager:
+    source: register
+    name: remote  # 远程 reward 计算 (适合 CPU 密集型验证)
+  num_workers: 8
+
+# ─── Critic ───
+# GRPO 无需 critic (评论家), 设置为 null
+critic: null
+
+# ─── 算法配置 (长序列优化) ───
+algorithm:
+  adv_estimator: grpo
+  gamma: 1.0
+  lam: 0.95
+
+  # GRPO 组内优势归一化
+  norm_adv_by_std_in_grpo: True
+
+  # KL 散度控制
+  kl_ctrl:
+    type: fixed
+    kl_coef: 0.001
+    horizon: 10000
+    target_kl: 0.1
+
+  # ─── Rollout 校正 (长序列去偏) ───
+  # 几何均值拒绝采样: 避免长序列被不公平拒绝
+  rollout_correction:
+    rollout_is: token          # token 级重要性采样 (低方差)
+    rollout_is_threshold: 2.0  # 重要性权重裁剪阈值
+    rollout_is_batch_normalize: True  # 批次内归一化
+    rollout_rs: seq_mean_k1    # 几何均值拒绝采样
+    rollout_rs_threshold: 1.5  # 拒绝采样阈值
+    bypass_mode: False         # 三策略模式 (精确校正)
+    loss_type: ppo_clip
+
+# ─── 训练器 ───
+trainer:
+  logger: ["console", "wandb"]
+  project_name: tiny-transformer-v2
+  experiment_name: grpo_long_context_science
+  default_local_dir: checkpoints
+  val_before_train: True
+  save_freq: 100
+  test_freq: 50
+  total_epochs: 10
+  balance_batch: True          # Karmarkar-Karp 序列均衡
+  n_gpus_per_node: 8
+  nnodes: 1

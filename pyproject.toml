@@ -1,0 +1,80 @@
+[project]
+name = "tiny-transformer-v2"
+version = "0.1.0"
+description = "AI-for-Science post-training project based on volcengine/verl for long-range reasoning and mathematical derivation"
+requires-python = ">=3.10"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "KaiCHEN-HT"},
+]
+keywords = ["rlhf", "grpo", "verl", "ai-for-science", "math-reasoning"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    "verl>=0.3.0",
+    "sympy>=1.12",
+    "datasets>=2.14",
+    "torch>=2.0",
+    "transformers>=4.35",
+    "httpx>=0.24",
+]
+
+[project.optional-dependencies]
+train = [
+    "ray>=2.9",
+    "hydra-core>=1.3",
+    "vllm>=0.4",
+    "wandb>=0.16",
+]
+eval = [
+    "torch>=2.0",
+    "transformers>=4.35",
+    "datasets>=2.14",
+]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.3",
+    "mypy>=1.8",
+]
+all = [
+    "tiny-transformer-v2[train,eval,dev]",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["rewards", "tools", "data_preprocess", "evaluation"]
+
+[tool.setuptools.package-dir]
+"rewards" = "rewards"
+"tools" = "tools"
+"data_preprocess" = "data_preprocess"
+"evaluation" = "evaluation"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
